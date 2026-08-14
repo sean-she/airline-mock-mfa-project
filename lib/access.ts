@@ -33,6 +33,7 @@ const ROUTE_RULES: Record<string, Rule> = {
   "/lookup": { roles: ["admin"] },
   "/bookings": { roles: ["passenger"] },
   "/bookings/[code]": { roles: ["admin", "passenger"], requiresOwnership: true },
+  "/bookings/[code]/seats": { roles: ["admin", "passenger"], requiresOwnership: true },
 };
 
 const segmentsOf = (path: string) => path.split("/").filter(Boolean);

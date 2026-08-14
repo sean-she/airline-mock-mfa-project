@@ -225,23 +225,31 @@ export async function updateSeat(code: string, seat: string, viewer: Session | n
   return after;
 }
 
-export async function updateAddons(code: string, patch: Partial<Addons>, viewer: Session | null) {
-  if (!mayWrite(viewer, code)) return wait(null);
-  db.addons[code] = { ...db.addons[code], ...patch };
-  persist();
-  return wait(db.addons[code]);
-}
-
 const EXTRA_LABELS: Record<string, string> = {
   lounge: "Lounge access",
   wifi: "Full-flight Wi-Fi",
   priority: "Priority boarding",
 };
 
-/** Diffs the edited add-ons against the snapshot taken when the page opened. */
-export async function saveBookingDetails(code: string, base: Addons, viewer: Session | null) {
+/**
+ * Commits the edited add-ons and records what changed, in one call.
+ *
+ * `base` is the snapshot the details page took when it opened; `next` is what
+ * the guest has edited since. The difference between them becomes the audit
+ * entries. Writing and logging are deliberately a single operation — a change
+ * that reaches the record without reaching the audit trail is precisely the
+ * gap this screen must not have.
+ */
+export async function saveBookingDetails(
+  code: string,
+  base: Addons,
+  next: Addons,
+  viewer: Session | null
+) {
   if (!mayWrite(viewer, code)) return null;
-  const next = db.addons[code];
+  db.addons[code] = { ...next };
+  persist();
+
   const changes: Array<Pick<LogEntry, "action" | "detail" | "source">> = [];
 
   if (next.bags !== base.bags) {
@@ -273,5 +281,5 @@ export async function saveBookingDetails(code: string, base: Addons, viewer: Ses
   }
 
   const logs = await appendLog(code, actorFor(viewer), changes);
-  return { savedAt: logs[0].t, addons: next, logs };
+  return { savedAt: logs[0].t, addons: db.addons[code], logs };
 }

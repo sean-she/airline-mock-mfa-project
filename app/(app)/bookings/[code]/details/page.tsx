@@ -18,7 +18,7 @@ import { useSession } from "@/components/session-provider";
 import { useToast } from "@/components/toast";
 import { useBooking } from "@/hooks/use-booking";
 import { useRole } from "@/hooks/use-role";
-import { getBooking, saveBookingDetails, updateAddons } from "@/lib/api";
+import { getBooking, saveBookingDetails } from "@/lib/api";
 import { MEAL_OPTIONS } from "@/lib/data";
 import type { Addons } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -37,6 +37,12 @@ export default function BookingDetailsPage(props: PageProps<"/bookings/[code]/de
   const { booking, loading, setBooking } = useBooking(code);
   const flash = useToast();
 
+  /**
+   * Pending edits, or `null` while the form still matches the saved record.
+   * Nothing here reaches the booking until `save()` runs, so navigating away
+   * discards the edits rather than leaving a change the audit trail never saw.
+   */
+  const [draft, setDraft] = useState<Addons | null>(null);
   const [savedFlash, setSavedFlash] = useState("");
   const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -50,7 +56,8 @@ export default function BookingDetailsPage(props: PageProps<"/bookings/[code]/de
 
   if (loading || !booking) return <main className="mx-auto max-w-[1140px] px-10 py-9" />;
 
-  const a = booking.addons;
+  /** What the form shows: the pending edits if there are any, else the record. */
+  const a = draft ?? booking.addons;
   const backLabel = isAdmin ? `Back to booking ${booking.code}` : "Back to my trip";
   const bagAllowance =
     booking.cabin === "Meridian First"
@@ -59,18 +66,20 @@ export default function BookingDetailsPage(props: PageProps<"/bookings/[code]/de
         ? "1 included · 23kg each"
         : "First bag chargeable · 23kg each";
 
-  async function patch(next: Partial<Addons>) {
-    if (!booking) return;
-    // A rejected write leaves the record untouched, so skip the re-read too.
-    if (!(await updateAddons(booking.code, next, session))) return;
-    setBooking(await getBooking(booking.code, session));
+  /** Stages one field. Local only — `save()` is the only thing that writes. */
+  function patch(next: Partial<Addons>) {
+    setDraft({ ...a, ...next });
   }
 
   async function save() {
     if (!booking || !baseline.current) return;
-    const result = await saveBookingDetails(booking.code, baseline.current, session);
+    const result = await saveBookingDetails(booking.code, baseline.current, a, session);
+    // Rejected by the data layer — unreachable while the UI honours `canEdit`,
+    // so leave the edits staged rather than silently dropping them.
     if (!result) return;
     baseline.current = { ...result.addons };
+    setDraft(null);
+    setBooking(await getBooking(booking.code, session));
     clearTimeout(savedTimer.current);
     setSavedFlash(`Saved · ${result.savedAt}`);
     savedTimer.current = setTimeout(() => setSavedFlash(""), 3000);
@@ -118,7 +127,11 @@ export default function BookingDetailsPage(props: PageProps<"/bookings/[code]/de
         </div>
         {canEdit ? (
           <div className="flex items-center gap-[18px]">
-            {savedFlash ? <span className="text-[12.5px] text-ok">{savedFlash}</span> : null}
+            {draft ? (
+              <span className="text-[12.5px] text-ink-faint">Unsaved changes</span>
+            ) : savedFlash ? (
+              <span className="text-[12.5px] text-ok">{savedFlash}</span>
+            ) : null}
             <Button onClick={save} variant="gold" size="formSm" className="px-[26px] tracking-[.03em]">
               Save changes
             </Button>

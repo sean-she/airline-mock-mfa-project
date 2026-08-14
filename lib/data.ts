@@ -282,6 +282,16 @@ export const PASSWORDS: Record<string, string> = {
   "praghu@studioaxis.io": "priya-flies-2026",
 };
 
+/**
+ * Included checked baggage per cabin. Keyed by the cabin `cabinOf` derives from
+ * the seat, so the "Main Cabin" entry doubles as the fallback the same way.
+ */
+export const BAG_ALLOWANCE: Record<string, string> = {
+  "Meridian First": "2 included · 32kg each",
+  "Premium Select": "1 included · 23kg each",
+  "Main Cabin": "First bag chargeable · 23kg each",
+};
+
 export const MEAL_OPTIONS = [
   "No meal preselected",
   "Vegetarian (AVML)",

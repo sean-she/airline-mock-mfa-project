@@ -1,14 +1,13 @@
 "use client";
 
 import { use, useState } from "react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/eyebrow";
 import { Panel } from "@/components/panel";
+import { BookingPageFrame, BookingPageShell } from "@/components/booking/booking-page-shell";
 import { SeatMap } from "@/components/seat-map/seat-map";
 import { SeatLegend } from "@/components/seat-map/seat-legend";
 import { SeatChangeDialog } from "@/components/seat-map/seat-change-dialog";
-import { WarnBanner } from "@/components/warn-banner";
 import { useSession } from "@/components/session-provider";
 import { useToast } from "@/components/toast";
 import { useBooking } from "@/hooks/use-booking";
@@ -26,9 +25,8 @@ export default function SeatMapPage(props: PageProps<"/bookings/[code]/seats">) 
   const [selected, setSelected] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  if (loading || !booking) return <main className="mx-auto max-w-[1240px] px-10 py-9" />;
+  if (loading || !booking) return <BookingPageFrame width="wide" />;
 
-  const backLabel = isAdmin ? `Back to booking ${booking.code}` : "Back to my trip";
   const selectedCabin = selected ? cabinOf(selected, booking.layout) : "";
 
   async function confirm() {
@@ -49,34 +47,21 @@ export default function SeatMapPage(props: PageProps<"/bookings/[code]/seats">) 
   }
 
   return (
-    <main className="mx-auto max-w-[1240px] px-10 pb-24 pt-9">
-      <Link
-        href={`/bookings/${booking.code}`}
-        className="mb-[26px] inline-block text-[13px] text-gold-ink hover:text-navy hover:underline"
-      >
-        ← {backLabel}
-      </Link>
-
-      {!canEdit ? (
-        <WarnBanner className="mb-[30px]">
-          Window to modify booking details has closed. Please call our customer support line for assistance.
-        </WarnBanner>
-      ) : null}
-
-      <header className="mb-[34px]">
-        <div className="flex flex-col gap-2.5">
-          <Eyebrow>
-            {booking.flight.no} · {booking.flight.from} — {booking.flight.to} · {booking.flight.aircraft}
-          </Eyebrow>
-          <h1 className="font-serif text-[42px] leading-[1.08]">Seat map</h1>
-          <p className="text-sm text-ink-muted">
-            {canEdit
-              ? "Select an open seat, then confirm the change."
-              : `Seat ${booking.seat} · ${booking.cabin}`}
-          </p>
-        </div>
-      </header>
-
+    <BookingPageShell
+      booking={booking}
+      isAdmin={isAdmin}
+      canEdit={canEdit}
+      width="wide"
+      title="Seat map"
+      eyebrow={
+        <>
+          {booking.flight.no} · {booking.flight.from} — {booking.flight.to} · {booking.flight.aircraft}
+        </>
+      }
+      subtitle={
+        canEdit ? "Select an open seat, then confirm the change." : `Seat ${booking.seat} · ${booking.cabin}`
+      }
+    >
       <div className="grid items-start gap-[38px] lg:grid-cols-[1fr_306px]">
         <SeatMap
           layout={booking.layout}
@@ -140,6 +125,6 @@ export default function SeatMapPage(props: PageProps<"/bookings/[code]/seats">) 
         toCabin={selectedCabin}
         onConfirm={confirm}
       />
-    </main>
+    </BookingPageShell>
   );
 }

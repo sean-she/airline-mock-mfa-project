@@ -25,6 +25,7 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [credentialsBad, setCredentialsBad] = useState(false);
 
@@ -67,7 +68,7 @@ export default function LoginPage() {
       <div className="flex items-center justify-center px-10 py-14">
         <form onSubmit={onSubmit} className="flex w-full max-w-[392px] flex-col gap-[30px]">
           <div className="flex flex-col gap-2.5">
-            <Eyebrow>Secure sign in</Eyebrow>
+            <Eyebrow>Account login</Eyebrow>
             <h2 className="font-serif text-[40px] font-normal leading-[1.1]">Welcome back</h2>
           </div>
 
@@ -105,7 +106,7 @@ export default function LoginPage() {
               </div>
               <Input
                 id="password"
-                type="password"
+                type={showPassword ? "text" : "password"}
                 variant="field"
                 autoComplete="current-password"
                 placeholder="••••••••"
@@ -115,6 +116,15 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
               />
               <FieldError id="password-error">{passwordError}</FieldError>
+              <label className="flex w-fit cursor-pointer items-center gap-2 text-xs text-ink-soft">
+                <input
+                  type="checkbox"
+                  checked={showPassword}
+                  onChange={(e) => setShowPassword(e.target.checked)}
+                  className="size-3.5 cursor-pointer accent-navy"
+                />
+                Show password
+              </label>
             </Field>
 
             <Button type="submit" variant="navy" size="form" className="mt-1 tracking-[.03em]">

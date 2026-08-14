@@ -26,8 +26,8 @@ const FIELDS: Array<{
   type: string;
   autoComplete: string;
 }> = [
-  { id: "first", label: "First name", placeholder: "Amara", span: 1, type: "text", autoComplete: "given-name" },
-  { id: "last", label: "Last name", placeholder: "Okonkwo", span: 1, type: "text", autoComplete: "family-name" },
+  { id: "first", label: "First name", placeholder: "Jane", span: 1, type: "text", autoComplete: "given-name" },
+  { id: "last", label: "Last name", placeholder: "Doe", span: 1, type: "text", autoComplete: "family-name" },
   {
     id: "email",
     label: "Email address",
@@ -55,7 +55,7 @@ const FIELDS: Array<{
   {
     id: "mobile",
     label: "Mobile number (used for verification)",
-    placeholder: "+1 (415) 555-0138",
+    placeholder: "+1 (234) 567-8900",
     span: 2,
     type: "tel",
     autoComplete: "tel",

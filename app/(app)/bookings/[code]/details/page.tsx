@@ -6,18 +6,15 @@ import { BaggagePanel } from "@/components/booking/baggage-panel";
 import { BookingPageFrame, BookingPageShell } from "@/components/booking/booking-page-shell";
 import { PassengerPanel } from "@/components/booking/passenger-panel";
 import { PreferencesPanel } from "@/components/booking/preferences-panel";
-import { useSession } from "@/components/session-provider";
 import { useToast } from "@/components/toast";
 import { useBooking } from "@/hooks/use-booking";
 import { useRole } from "@/hooks/use-role";
-import { getBooking, saveBookingDetails } from "@/lib/api";
 import type { Addons } from "@/lib/types";
 
 export default function BookingDetailsPage(props: PageProps<"/bookings/[code]/details">) {
   const { code } = use(props.params);
-  const { session } = useSession();
   const { isAdmin, canEdit } = useRole();
-  const { booking, loading, setBooking } = useBooking(code);
+  const { booking, loading, saveDetails } = useBooking(code);
   const flash = useToast();
 
   /**
@@ -49,13 +46,12 @@ export default function BookingDetailsPage(props: PageProps<"/bookings/[code]/de
 
   async function save() {
     if (!booking || !baseline.current) return;
-    const result = await saveBookingDetails(booking.code, baseline.current, addons, session);
+    const result = await saveDetails(baseline.current, addons);
     // Rejected by the data layer — unreachable while the UI honours `canEdit`,
     // so leave the edits staged rather than silently dropping them.
     if (!result) return;
     baseline.current = { ...result.addons };
     setDraft(null);
-    setBooking(await getBooking(booking.code, session));
     clearTimeout(savedTimer.current);
     setSavedFlash(`Saved · ${result.savedAt}`);
     savedTimer.current = setTimeout(() => setSavedFlash(""), 3000);

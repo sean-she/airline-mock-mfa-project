@@ -8,18 +8,15 @@ import { BookingPageFrame, BookingPageShell } from "@/components/booking/booking
 import { SeatMap } from "@/components/seat-map/seat-map";
 import { SeatLegend } from "@/components/seat-map/seat-legend";
 import { SeatChangeDialog } from "@/components/seat-map/seat-change-dialog";
-import { useSession } from "@/components/session-provider";
 import { useToast } from "@/components/toast";
 import { useBooking } from "@/hooks/use-booking";
 import { useRole } from "@/hooks/use-role";
-import { getActivity, updateSeat } from "@/lib/api";
 import { cabinOf } from "@/lib/seat-map";
 
 export default function SeatMapPage(props: PageProps<"/bookings/[code]/seats">) {
   const { code } = use(props.params);
-  const { session } = useSession();
   const { isAdmin, canEdit } = useRole();
-  const { booking, loading, setBooking, setActivity } = useBooking(code);
+  const { booking, loading, changeSeat } = useBooking(code);
   const flash = useToast();
 
   const [selected, setSelected] = useState<string | null>(null);
@@ -30,8 +27,8 @@ export default function SeatMapPage(props: PageProps<"/bookings/[code]/seats">) 
   const selectedCabin = selected ? cabinOf(selected, booking.layout) : "";
 
   async function confirm() {
-    if (!selected || !booking) return;
-    const next = await updateSeat(booking.code, selected, session);
+    if (!selected) return;
+    const next = await changeSeat(selected);
     // Rejected by the data layer — unreachable while the UI honours `canEdit`,
     // so treat it as a bug surfacing rather than a state the guest can hit.
     if (!next) {
@@ -39,8 +36,6 @@ export default function SeatMapPage(props: PageProps<"/bookings/[code]/seats">) 
       flash("That change is no longer available. Please contact customer support.");
       return;
     }
-    setBooking(next);
-    setActivity(await getActivity(booking.code, session));
     setSelected(null);
     setDialogOpen(false);
     flash(`Seat updated to ${next.seat} · boarding pass reissued`);

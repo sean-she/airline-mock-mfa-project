@@ -74,12 +74,16 @@ function stamp() {
 
 const wait = <T,>(value: T) => Promise.resolve(value);
 
-export function layoutFor(code: string) {
-  const record = BOOKINGS[code];
-  if (!record) return [];
-  return FLEET[FLIGHTS[record.flight].aircraft];
-}
+/**
+ * Booking codes key every table in upper case, but they also arrive from a URL
+ * segment a guest can type in any case. Every exported function that takes a
+ * code normalises it here, on the way in, so a lower-cased code cannot read one
+ * record and write another. Everything private below assumes its `code` has
+ * already been through this.
+ */
+const bookingKey = (code: string) => code.toUpperCase();
 
+/** Takes an already-normalised code — see `bookingKey`. */
 function view(code: string): BookingView | null {
   const record = BOOKINGS[code];
   if (!record) return null;
@@ -135,7 +139,7 @@ export async function listAccounts(): Promise<Account[]> {
  */
 export async function getBooking(code: string, viewer: Session | null): Promise<BookingView | null> {
   if (!ownsBooking(viewer, code)) return wait(null);
-  return wait(view(code.toUpperCase()));
+  return wait(view(bookingKey(code)));
 }
 
 export async function listBookings(): Promise<BookingSummary[]> {
@@ -158,7 +162,7 @@ export async function listBookings(): Promise<BookingSummary[]> {
 export async function listTrips(codes: string[]): Promise<TripSummary[]> {
   return wait(
     codes
-      .map((code) => view(code.toUpperCase()))
+      .map((code) => view(bookingKey(code)))
       .filter((b): b is BookingView => Boolean(b))
       .map((b) => ({
         code: b.code,
@@ -187,7 +191,7 @@ function mayWrite(viewer: Session | null, code: string): viewer is Session {
 /** The audit trail for one booking, gated the same way as the booking itself. */
 export async function getActivity(code: string, viewer: Session | null): Promise<LogEntry[]> {
   if (!ownsBooking(viewer, code)) return wait([]);
-  return wait(db.logs[code.toUpperCase()] ?? []);
+  return wait(db.logs[bookingKey(code)] ?? []);
 }
 
 /**
@@ -202,6 +206,7 @@ function actorFor(viewer: Session): Actor {
     : { name: viewer.name, role: "Passenger · self service" };
 }
 
+/** Takes an already-normalised code — see `bookingKey`. */
 async function appendLog(
   code: string,
   actor: Actor,
@@ -215,11 +220,12 @@ async function appendLog(
 
 export async function updateSeat(code: string, seat: string, viewer: Session | null) {
   if (!mayWrite(viewer, code)) return null;
-  const before = view(code)!;
-  db.seatOverrides[code] = seat;
+  const id = bookingKey(code);
+  const before = view(id)!;
+  db.seatOverrides[id] = seat;
   persist();
-  const after = view(code)!;
-  await appendLog(code, actorFor(viewer), [
+  const after = view(id)!;
+  await appendLog(id, actorFor(viewer), [
     { action: "changed seat", detail: `${before.seat} → ${seat} · ${after.cabin}`, source: "Seat map" },
   ]);
   return after;
@@ -247,7 +253,8 @@ export async function saveBookingDetails(
   viewer: Session | null
 ) {
   if (!mayWrite(viewer, code)) return null;
-  db.addons[code] = { ...next };
+  const id = bookingKey(code);
+  db.addons[id] = { ...next };
   persist();
 
   const changes: Array<Pick<LogEntry, "action" | "detail" | "source">> = [];
@@ -280,6 +287,6 @@ export async function saveBookingDetails(
     changes.push({ action: "reviewed the booking", detail: "Saved with no field changes", source: "Booking details" });
   }
 
-  const logs = await appendLog(code, actorFor(viewer), changes);
-  return { savedAt: logs[0].t, addons: db.addons[code], logs };
+  const logs = await appendLog(id, actorFor(viewer), changes);
+  return { savedAt: logs[0].t, addons: db.addons[id], logs };
 }

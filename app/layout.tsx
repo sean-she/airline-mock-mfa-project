@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Instrument_Serif } from "next/font/google";
 import "./globals.css";
+import { SessionProvider } from "@/components/session-provider";
+import { ToastProvider } from "@/components/toast";
 import { cn } from "@/lib/utils";
 
 /**
@@ -24,7 +26,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={cn("h-full", instrumentSerif.variable)}>
-      <body className="min-h-full bg-paper font-sans text-ink antialiased">{children}</body>
+      <body className="min-h-full bg-paper font-sans text-ink antialiased">
+        <SessionProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </SessionProvider>
+      </body>
     </html>
   );
 }

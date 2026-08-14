@@ -14,8 +14,8 @@ import { sendMfaCode } from "@/lib/api";
 import { BOOKINGS } from "@/lib/data";
 import type { MfaMethod } from "@/lib/types";
 
-function maskedPhone(code: string | null) {
-  const raw = code ? BOOKINGS[code].phone : "+1 (415) 555-0138";
+function maskedPhone(bookingCode: string | null) {
+  const raw = bookingCode ? BOOKINGS[bookingCode].phone : "+1 (415) 555-0138";
   return `+1 ●●● ●●● ●●${raw.replace(/\D/g, "").slice(-2)}`;
 }
 
@@ -23,12 +23,12 @@ function maskedEmail(email: string) {
   return email ? email.replace(/^(.)(.*)(?=@)/, (_m, a, rest) => a + "●".repeat(Math.min(rest.length, 6))) : "your email";
 }
 
-function methodCopy(method: MfaMethod, email: string, code: string | null) {
+function methodCopy(method: MfaMethod, email: string, bookingCode: string | null) {
   if (method === "sms") {
     return {
       label: "Text message · one-time passcode",
       glyph: "SMS",
-      dest: `Check your text messages — code sent to ${maskedPhone(code)}`,
+      dest: `Check your text messages — code sent to ${maskedPhone(bookingCode)}`,
       blurb:
         "Check your text messages. We sent a 6-digit one-time passcode to the mobile number on this account.",
       codeLabel: "One-time passcode",
@@ -63,7 +63,8 @@ function countdown(ms: number) {
 export default function VerifyPage() {
   const router = useRouter();
   const { session, ready, completeMfa, refreshOtp, signOut } = useSession();
-  const [code, setCode] = useState("");
+  /** What the guest has typed so far, checked against the issued `session.otp`. */
+  const [entered, setEntered] = useState("");
   const [error, setError] = useState("");
   // Ticks once a second purely to re-render the expiry countdown.
   const [now, setNow] = useState(() => Date.now());
@@ -79,12 +80,12 @@ export default function VerifyPage() {
 
   if (!session) return null;
 
-  const copy = methodCopy(session.mfa, session.email, session.code);
+  const copy = methodCopy(session.mfa, session.email, session.codes[0] ?? null);
   const remaining = session.otpExpiresAt - now;
   const expired = remaining <= 0;
 
   function verify() {
-    if (code.length < 6) {
+    if (entered.length < 6) {
       setError("Enter all six digits of your verification code.");
       return;
     }
@@ -92,9 +93,9 @@ export default function VerifyPage() {
       setError("That code has expired. Request a new one.");
       return;
     }
-    if (code !== session!.otp) {
+    if (entered !== session!.otp) {
       setError("That code isn't correct. Check it and try again.");
-      setCode("");
+      setEntered("");
       return;
     }
     completeMfa();
@@ -104,7 +105,7 @@ export default function VerifyPage() {
   async function resend() {
     const { otp, expiresAt } = await sendMfaCode();
     refreshOtp(otp, expiresAt);
-    setCode("");
+    setEntered("");
     setError("");
   }
 
@@ -143,11 +144,11 @@ export default function VerifyPage() {
           <div className="flex flex-col gap-3">
             <Eyebrow>{copy.codeLabel}</Eyebrow>
             <OtpInput
-              value={code}
+              value={entered}
               invalid={Boolean(error)}
               describedBy={error ? "otp-error" : undefined}
               onChange={(next) => {
-                setCode(next);
+                setEntered(next);
                 setError("");
               }}
               onSubmit={verify}

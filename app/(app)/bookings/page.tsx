@@ -19,7 +19,7 @@ export default function BookingsPage() {
 
   useEffect(() => {
     if (!session) return;
-    void listTrips(session.codes ?? (session.code ? [session.code] : [])).then(setTrips);
+    void listTrips(session.codes).then(setTrips);
   }, [session]);
 
   return (
@@ -42,11 +42,11 @@ export default function BookingsPage() {
           {trips.map((trip) => (
             <BookingRow
               key={trip.code}
-              title={trip.route}
+              heading={trip.route}
               status={trip.status}
               delayed={trip.delayed}
-              line2={trip.when}
-              line3={trip.sub}
+              subheading={trip.when}
+              meta={trip.sub}
               code={trip.code}
               onOpen={() => router.push(`/bookings/${trip.code}`)}
             />

@@ -88,11 +88,11 @@ export default function LookupPage() {
           {recent.map((row) => (
             <BookingRow
               key={row.code}
-              title={row.name}
+              heading={row.name}
               status={row.status}
               delayed={row.delayed}
-              line2={row.route}
-              line3={row.sub}
+              subheading={row.route}
+              meta={row.sub}
               code={row.code}
               onOpen={() => router.push(`/bookings/${row.code}`)}
             />

@@ -246,14 +246,13 @@ export const ACCOUNTS: Record<string, Account> = {
     role: "admin",
     mfa: "app",
     name: "Kenji Mori",
-    code: null,
+    codes: [],
   },
   "a.okonkwo@gmail.com": {
     email: "a.okonkwo@gmail.com",
     role: "passenger",
     mfa: "sms",
     name: "Amara Okonkwo",
-    code: "KX7T2M",
     codes: ["KX7T2M", "PW3D9K"],
   },
   "d.whitfield@northline.co": {
@@ -261,7 +260,6 @@ export const ACCOUNTS: Record<string, Account> = {
     role: "passenger",
     mfa: "sms",
     name: "Daniel Whitfield",
-    code: "R4J9PL",
     codes: ["R4J9PL"],
   },
   "praghu@studioaxis.io": {
@@ -269,7 +267,6 @@ export const ACCOUNTS: Record<string, Account> = {
     role: "passenger",
     mfa: "email",
     name: "Priya Raghunathan",
-    code: "TQ8M5V",
     codes: ["TQ8M5V"],
   },
 };

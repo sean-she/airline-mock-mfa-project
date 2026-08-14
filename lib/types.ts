@@ -8,10 +8,8 @@ export interface Account {
   role: Role;
   mfa: MfaMethod;
   name: string;
-  /** Confirmation code this account owns; agents have none. */
-  code: string | null;
-  /** Every booking on this account; agents have none. */
-  codes?: string[];
+  /** Confirmation codes this account owns; empty for agents, who own none. */
+  codes: string[];
 }
 
 export interface Session {
@@ -19,8 +17,7 @@ export interface Session {
   role: Role;
   name: string;
   mfa: MfaMethod;
-  code: string | null;
-  /** All confirmation codes this account owns; drives /bookings. */
+  /** Confirmation codes this account owns; drives /bookings and `ownsBooking`. */
   codes: string[];
   /** Mock one-time passcode for this sign-in attempt; displayed on /verify. */
   otp: string;

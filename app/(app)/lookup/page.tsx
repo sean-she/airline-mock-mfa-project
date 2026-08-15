@@ -54,7 +54,7 @@ export default function LookupPage() {
             value={code}
             variant="code"
             maxLength={6}
-            placeholder="KX7T2M"
+            placeholder="Code"
             aria-label="Confirmation code"
             aria-invalid={Boolean(error)}
             aria-describedby={error ? "lookup-error" : undefined}

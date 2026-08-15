@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -100,6 +100,9 @@ export default function SignupPage() {
 
   const [values, setValues] = useState(EMPTY);
   const [submitted, setSubmitted] = useState(false);
+  // Reveals both password fields at once — they are always checked against
+  // each other, so hiding one while showing the other helps nobody.
+  const [showPasswords, setShowPasswords] = useState(false);
 
   // Errors stay hidden until the first submit, the way /login does it.
   const errors = submitted ? validate(values) : {};
@@ -133,28 +136,45 @@ export default function SignupPage() {
           <div className="grid grid-cols-2 gap-[18px]">
             {FIELDS.map((f) => {
               const error = errors[f.id] ?? "";
+              const isPassword = f.type === "password";
               return (
-                <Field
-                  key={f.id}
-                  className={cn("gap-2", f.span === 2 && "col-span-2")}
-                  data-invalid={Boolean(error)}
-                >
-                  <FieldLabel htmlFor={f.id} className={LABEL}>
-                    {f.label}
-                  </FieldLabel>
-                  <Input
-                    id={f.id}
-                    type={f.type}
-                    variant="field"
-                    autoComplete={f.autoComplete}
-                    placeholder={f.placeholder}
-                    value={values[f.id]}
-                    aria-invalid={Boolean(error)}
-                    aria-describedby={error ? `${f.id}-error` : undefined}
-                    onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))}
-                  />
-                  <FieldError id={`${f.id}-error`}>{error}</FieldError>
-                </Field>
+                <Fragment key={f.id}>
+                  <Field
+                    className={cn("gap-2", f.span === 2 && "col-span-2")}
+                    data-invalid={Boolean(error)}
+                  >
+                    <FieldLabel htmlFor={f.id} className={LABEL}>
+                      {f.label}
+                    </FieldLabel>
+                    <Input
+                      id={f.id}
+                      type={isPassword && showPasswords ? "text" : f.type}
+                      variant="field"
+                      autoComplete={f.autoComplete}
+                      placeholder={f.placeholder}
+                      value={values[f.id]}
+                      aria-invalid={Boolean(error)}
+                      aria-describedby={error ? `${f.id}-error` : undefined}
+                      onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))}
+                    />
+                    <FieldError id={`${f.id}-error`}>{error}</FieldError>
+                  </Field>
+
+                  {/* Sits under the password pair rather than with the consent
+                      checkbox at the foot of the form, where it reads as terms.
+                      Styling matches the same toggle on /login. */}
+                  {f.id === "confirm" && (
+                    <label className="col-span-2 flex w-fit cursor-pointer items-center gap-2 text-xs text-ink-soft">
+                      <input
+                        type="checkbox"
+                        checked={showPasswords}
+                        onChange={(e) => setShowPasswords(e.target.checked)}
+                        className="size-3.5 cursor-pointer accent-navy"
+                      />
+                      Show password
+                    </label>
+                  )}
+                </Fragment>
               );
             })}
           </div>

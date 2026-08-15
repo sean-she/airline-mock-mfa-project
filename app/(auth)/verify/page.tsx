@@ -12,6 +12,7 @@ import { useSession } from "@/components/session-provider";
 import { ROLE_HOME } from "@/lib/access";
 import { sendMfaCode } from "@/lib/api";
 import { BOOKINGS } from "@/lib/data";
+import { checkOtp, countdown, type OtpFailure } from "@/lib/mfa";
 import type { MfaMethod } from "@/lib/types";
 
 function maskedPhone(bookingCode: string | null) {
@@ -19,11 +20,11 @@ function maskedPhone(bookingCode: string | null) {
   return `+1 ●●● ●●● ●●${raw.replace(/\D/g, "").slice(-2)}`;
 }
 
-function maskedEmail(email: string) {
+export function maskedEmail(email: string) {
   return email ? email.replace(/^(.)(.*)(?=@)/, (_m, a, rest) => a + "●".repeat(Math.min(rest.length, 6))) : "your email";
 }
 
-function methodCopy(method: MfaMethod, email: string, bookingCode: string | null) {
+export function methodCopy(method: MfaMethod, email: string, bookingCode: string | null) {
   if (method === "sms") {
     return {
       label: "Text message · one-time passcode",
@@ -52,13 +53,12 @@ function methodCopy(method: MfaMethod, email: string, bookingCode: string | null
   };
 }
 
-/** mm:ss remaining, floored at zero. */
-function countdown(ms: number) {
-  const total = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${s < 10 ? "0" : ""}${s}`;
-}
+/** One sentence per way the check in `lib/mfa.ts` can fail. */
+const OTP_ERROR: Record<OtpFailure, string> = {
+  incomplete: "Enter all six digits of your verification code.",
+  expired: "That code has expired. Request a new one.",
+  mismatch: "That code isn't correct. Check it and try again.",
+};
 
 export default function VerifyPage() {
   const router = useRouter();
@@ -85,17 +85,12 @@ export default function VerifyPage() {
   const expired = remaining <= 0;
 
   function verify() {
-    if (entered.length < 6) {
-      setError("Enter all six digits of your verification code.");
-      return;
-    }
-    if (Date.now() > session!.otpExpiresAt) {
-      setError("That code has expired. Request a new one.");
-      return;
-    }
-    if (entered !== session!.otp) {
-      setError("That code isn't correct. Check it and try again.");
-      setEntered("");
+    const result = checkOtp(entered, session!, Date.now());
+    if (!result.ok) {
+      setError(OTP_ERROR[result.reason]);
+      // Only a wrong code clears the boxes. An expired one was typed correctly,
+      // so it stays on screen next to the resend button.
+      if (result.reason === "mismatch") setEntered("");
       return;
     }
     completeMfa();

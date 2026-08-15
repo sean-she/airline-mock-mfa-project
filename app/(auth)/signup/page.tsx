@@ -72,7 +72,7 @@ const EMPTY: Record<FieldId, string> = {
 };
 
 /** Error copy follows /login: one sentence per field, naming what to fix. */
-function validate(values: Record<FieldId, string>): Partial<Record<FieldId, string>> {
+export function validate(values: Record<FieldId, string>): Partial<Record<FieldId, string>> {
   const errors: Partial<Record<FieldId, string>> = {};
 
   if (!values.first.trim()) errors.first = "First name is required.";

@@ -32,7 +32,7 @@ context plus `sessionStorage`.
 Requirements: **Node.js 20+** (developed on Node 22.18) and npm.
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/sean-she/airline-mock-mfa-project.git
 cd airline-mock-mfa-project
 npm install
 ```
@@ -121,18 +121,18 @@ Automated coverage for the same rules lives in `__tests__/` (`mfa.test.ts`,
 
 ## Key design decisions and assumptions
 
-**The mock data layer is shaped like a real one.** Every read and write goes
+**1. The mock data layer is shaped like a real one.** Every read and write goes
 through an `async` function in `lib/api.ts` that returns a promise after a small
 delay. Each body is meant to be swapped for a `fetch()` without touching the
 callers.
 
-**Auth is two steps against one session record.** `meridian.session` in
+**2. Auth is two steps against one session record.** `meridian.session` in
 `sessionStorage`, managed by `components/session-provider.tsx`:
 `authenticate()` checks the password pair and `beginMfa()` writes the session
 with `verified: false`; `completeMfa()` flips it to `true`. Nothing behind the
 login renders until that flag is set.
 
-**Two `sessionStorage` keys, because two different things persist.** They are
+**3. Two `sessionStorage` keys, because two different things persist.** They are
 written by different modules, hold different data and have different lifetimes,
 so collapsing them into one record would tie the two together for no reason.
 
@@ -156,13 +156,13 @@ tab-scoped on purpose: that's the right lifetime for a demo, and it means one
 browser can hold several independent sessions in separate tabs for testing roles
 side by side.
 
-**Passcode rules live apart from the screen that renders them.** `checkOtp` in
+**4. Passcode rules live apart from the screen that renders them.** `checkOtp` in
 `lib/mfa.ts` answers *incomplete → expired → mismatch*, in that order, so an
 expired code is never reported as a typo. Codes are 6 digits with a 5-minute TTL
 (`OTP_LENGTH`, `MFA_TTL_MS`), and `checkOtp` takes `now` as an argument so the
 boundary is testable.
 
-**Access is three independent questions**, because they fail for different
+**5. Access is three independent questions**, because they fail for different
 reasons and a reviewer should see which one denied a request:
 
 | Axis | Question | Lives in |
@@ -182,22 +182,22 @@ is also the only axis that asks *which* user rather than *what kind*, so two
 passengers on the identical URL get opposite answers. See
 [Appendix A](#appendix-a--the-three-access-axes-in-detail).
 
-**The edit window is deliberately separate from role.** `MODIFY_WINDOW_OPEN`
+**6. The edit window is deliberately separate from role.** `MODIFY_WINDOW_OPEN`
 (currently `false`) is the airline's self-service cutoff; when it closes,
 passengers drop to read-only while agents can still make the change — that is
 what the airport desk is for. So edit affordances gate on `canEdit`, and
 `isAdmin` is reserved for staff-only surfaces such as the activity log.
 
-**Checks are enforced twice** — once at the route in `app/(app)/layout.tsx`, and
+**7. Checks are enforced twice** — once at the route in `app/(app)/layout.tsx`, and
 again inside the `lib/api.ts` functions that read or mutate a booking. The second
 pass is the one that survives the move to a server.
 
-**Denial is indistinguishable from absence.** A booking that isn't yours
+**8. Denial is indistinguishable from absence.** A booking that isn't yours
 redirects exactly like one that doesn't exist, and `getBooking` returns `null`
 rather than an error, so the app never confirms which confirmation codes are
 real.
 
-**Writes are attributed.** A mutation requires a session to attribute the change
+**9. Writes are attributed.** A mutation requires a session to attribute the change
 to, and the audit trail records one entry per changed field, newest first.
 
 **Assumptions made for the demo:** a fixed set of four accounts and four
@@ -345,7 +345,7 @@ jsdom lacks and `input-otp` needs.
 
 ## Appendix A — the three access axes in detail
 
-Expands on **Access is three independent questions** above. The rules themselves
+Expands on design decision **5. Access is three independent questions** above. The rules themselves
 are `lib/access.ts` and `lib/config.ts`; the matrix of every route against every
 demo account is `__tests__/access.test.ts`.
 

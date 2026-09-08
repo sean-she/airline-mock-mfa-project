@@ -2,9 +2,7 @@
 
 A front-end demo of an airline passenger-services portal: email/password sign-in
 followed by a mocked multi-factor step, then seat selection, booking details and
-add-ons for a small set of fixture bookings. There is no backend — every "API"
-call is an async function in `lib/api.ts` reading from `lib/data.ts`, with
-mutations mirrored into `sessionStorage`.
+add-ons for a small set of fixture bookings.
 
 ---
 
@@ -14,13 +12,11 @@ mutations mirrored into `sessionStorage`.
 | --- | --- |
 | Framework | Next.js 16.3 (App Router, TypeScript) |
 | UI runtime | React 19.2 |
-| Styling | Tailwind CSS v4 (via `@tailwindcss/postcss`) |
-| Components | shadcn-style primitives built on `@base-ui/react`, `class-variance-authority`, `clsx`, `tailwind-merge` |
-| Icons | `lucide-react` |
+| Styling | Tailwind CSS v4 |
+| Components | shadcn-style primitives |
 | OTP input | `input-otp` (the six-box passcode field) |
 | Toasts | `sonner` |
 | Tests | Vitest 4 + React Testing Library + `jsdom` |
-| Lint | ESLint 9 with `eslint-config-next` |
 
 No database, no auth provider, no HTTP server of its own — state lives in React
 context plus `sessionStorage`.
@@ -99,7 +95,7 @@ passcode is generated in the browser and displayed to you.
 4. Type those six digits into the boxes. On success you land on the role's home:
    `/lookup` for the agent, `/bookings` for a passenger.
 
-**Cases worth exercising**
+**Things to Try**
 
 | Try this | Expected |
 | --- | --- |
@@ -121,90 +117,43 @@ Automated coverage for the same rules lives in `__tests__/` (`mfa.test.ts`,
 
 ## Key design decisions and assumptions
 
-**1. The mock data layer is shaped like a real one.** Every read and write goes
-through an `async` function in `lib/api.ts` that returns a promise after a small
-delay. Each body is meant to be swapped for a `fetch()` without touching the
-callers.
+**1. Mock API, real shape.** Every read and write goes through an `async`
+function in `lib/api.ts`. Each body is meant to be swapped for a `fetch()`
+without touching the callers.
 
-**2. Auth is two steps against one session record.** `meridian.session` in
-`sessionStorage`, managed by `components/session-provider.tsx`:
-`authenticate()` checks the password pair and `beginMfa()` writes the session
-with `verified: false`; `completeMfa()` flips it to `true`. Nothing behind the
-login renders until that flag is set.
+**2. Auth is two steps against one session record.** `authenticate()` +
+`beginMfa()` write `meridian.session` with `verified: false`; `completeMfa()`
+flips it. Nothing behind the login renders until that flag is set.
 
-**3. Two `sessionStorage` keys, because two different things persist.** They are
-written by different modules, hold different data and have different lifetimes,
-so collapsing them into one record would tie the two together for no reason.
+**3. Two `sessionStorage` keys**, because they hold different data and have
+different lifetimes:
 
 | Key | Written by | Holds | Cleared when |
 | --- | --- | --- | --- |
-| `meridian.session` | `components/session-provider.tsx` | Who you are: email, name, role, owned codes, the issued passcode + its expiry, and `verified` | Sign-out (`persist(null)` removes it), or closing the tab |
-| `meridian.db` | `lib/api.ts` | What you changed: `seatOverrides`, `addons`, audit `logs`, and the demo clock — the mutable half of the reservations database | Closing the tab (sign-out leaves it alone) |
+| `meridian.session` | `session-provider.tsx` | Who you are, the issued passcode, `verified` | Sign-out, or closing the tab |
+| `meridian.db` | `lib/api.ts` | Seat/addon/audit mutations — the mutable half of the reservations database | Closing the tab (sign-out leaves it) |
 
-The split maps to the two things a real deployment would separate anyway: one is
-a session cookie, the other is a database. `meridian.session` is per-user and
-disappears with them; `meridian.db` stands in for shared server state, so signing
-out and back in as someone else correctly still shows the edits the first user
-made. Keeping the passcode on the session record (rather than in module state) is
-also what lets a refresh of `/verify` keep showing the same code instead of
-stranding you.
+`meridian.session` is per-user; `meridian.db` stands in for shared server state,
+so signing out and back in as someone else still shows the first user's edits.
+Both are tab-scoped and read after mount (SSR has no `window`).
 
-Both exist for the same underlying reason — a reload would otherwise silently
-discard work — and both are read lazily after mount, since `window` doesn't exist
-during SSR and the hydrating render has to match the server's empty one. Both are
-tab-scoped on purpose: that's the right lifetime for a demo, and it means one
-browser can hold several independent sessions in separate tabs for testing roles
-side by side.
+**4. Passcode rules live in `lib/mfa.ts`.** `checkOtp` answers
+*incomplete → expired → mismatch*, so an expired code is never reported as a
+typo. Codes are 6 digits with a 5-minute TTL.
 
-**4. Passcode rules live apart from the screen that renders them.** `checkOtp` in
-`lib/mfa.ts` answers *incomplete → expired → mismatch*, in that order, so an
-expired code is never reported as a typo. Codes are 6 digits with a 5-minute TTL
-(`OTP_LENGTH`, `MFA_TTL_MS`), and `checkOtp` takes `now` as an argument so the
-boundary is testable.
+**5. Access is three independent checks** — role, ownership, edit window —
+deny-by-default. An agent passes any ownership check but is refused `/bookings`;
+a passenger is refused `/lookup`. Checks run at the route and again in
+`lib/api.ts`. A booking that isn't yours redirects exactly like one that doesn't
+exist. See [Appendix A](#appendix-a--who-can-see-and-change-what).
 
-**5. Access is three independent questions**, because they fail for different
-reasons and a reviewer should see which one denied a request:
+**6. The edit window is separate from role.** When `MODIFY_WINDOW_OPEN` is false,
+passengers go read-only while agents can still change a booking.
 
-| Axis | Question | Lives in |
-| --- | --- | --- |
-| Role | What kind of user is this? | `ROUTE_RULES[route].roles` |
-| Ownership | Is this booking theirs? | `ROUTE_RULES[route].requiresOwnership` + `ownsBooking()` |
-| Edit window | May a change still be made? | `canEdit()` in `lib/config.ts` |
+**7. Writes are attributed.** One audit entry per changed field, newest first.
 
-`canAccess()` in `lib/access.ts` is **deny-by-default on both** of the first two:
-a route missing from `ROUTE_RULES` is denied, and a route declaring
-`requiresOwnership` is denied unless the `[code]` segment is in `session.codes`.
-
-The two roles are **not** one scale of "more" and "less" privileged — each is
-denied something the other gets. An agent passes any ownership check but is
-refused `/bookings`; a passenger owns codes but is refused `/lookup`. Ownership
-is also the only axis that asks *which* user rather than *what kind*, so two
-passengers on the identical URL get opposite answers. See
-[Appendix A](#appendix-a--the-three-access-axes-in-detail).
-
-**6. The edit window is deliberately separate from role.** `MODIFY_WINDOW_OPEN`
-(currently `false`) is the airline's self-service cutoff; when it closes,
-passengers drop to read-only while agents can still make the change — that is
-what the airport desk is for. So edit affordances gate on `canEdit`, and
-`isAdmin` is reserved for staff-only surfaces such as the activity log.
-
-**7. Checks are enforced twice** — once at the route in `app/(app)/layout.tsx`, and
-again inside the `lib/api.ts` functions that read or mutate a booking. The second
-pass is the one that survives the move to a server.
-
-**8. Denial is indistinguishable from absence.** A booking that isn't yours
-redirects exactly like one that doesn't exist, and `getBooking` returns `null`
-rather than an error, so the app never confirms which confirmation codes are
-real.
-
-**9. Writes are attributed.** A mutation requires a session to attribute the change
-to, and the audit trail records one entry per changed field, newest first.
-
-**Assumptions made for the demo:** a fixed set of four accounts and four
-bookings; one session per browser tab (`sessionStorage`, so closing the tab signs
-you out); the demo passcode is intentionally shown on screen because no delivery
-channel exists; and the modification window is a compile-time constant rather
-than a per-booking timestamp.
+**Assumptions:** four accounts and four bookings; one session per tab; the demo
+passcode is shown on screen; the modification window is a compile-time constant.
 
 ---
 
@@ -319,7 +268,7 @@ stated in full.
 
 | File | What it pins |
 | --- | --- |
-| `access.test.ts` | Deny-by-default, both axes, and a matrix of every route against every demo account |
+| `access.test.ts` | Deny-by-default, role and ownership, and a matrix of every route against every demo account |
 | `api.write.test.ts` | Who may write, with the window closed and open, and that a refusal leaves no trace |
 | `api.read.test.ts` | A booking that isn't yours reads exactly like one that doesn't exist |
 | `api.audit.test.ts` | One entry per changed field, newest first, attributed from the session |
@@ -343,56 +292,44 @@ jsdom lacks and `input-otp` needs.
 
 ---
 
-## Appendix A — the three access axes in detail
+## Appendix A — who can see and change what
 
-Expands on design decision **5. Access is three independent questions** above. The rules themselves
-are `lib/access.ts` and `lib/config.ts`; the matrix of every route against every
-demo account is `__tests__/access.test.ts`.
+After MFA, a signed-in user still cannot open every page or edit every booking.
+The app runs three separate checks, in this order:
 
-### How each role clears each axis
+1. **Role** — is this kind of user allowed on this screen?
+2. **Ownership** — if the URL has a confirmation code, is that booking theirs?
+3. **Edit window** — if they are trying to change something, is self-service
+   still open? (Agents can always edit; that is what the airport desk is for.)
 
-| Axis | admin (agent) | passenger |
+Role and ownership decide whether you **see** a page. The edit window decides
+whether you can **change** a booking you can already see. They are separate so
+a passenger hitting `/lookup` is not treated the same as a passenger hitting
+someone else's booking, and neither is treated the same as a closed
+modification window.
+
+Rules live in `lib/access.ts` (role + ownership) and `lib/config.ts` (edit
+window). `__tests__/access.test.ts` is the matrix of every route against every
+demo account.
+
+### What each role is allowed
+
+| Check | admin (agent) | passenger |
 | --- | --- | --- |
-| **Role** | Passes `/lookup`; **denied `/bookings`** — the personal trip list isn't theirs to have | Passes `/bookings`; **denied `/lookup`** — no searching the whole reservation table |
-| **Ownership** | Exempt — `ownsBooking()` returns `true` for any code before it ever consults `session.codes` | Passes only for codes in their own `session.codes`; any other code is denied |
-| **Edit window** | Passes regardless — `canEdit()` short-circuits on `role === "admin"` | Passes only while `MODIFY_WINDOW_OPEN` is `true`; currently read-only |
+| **Role** | `/lookup` only — **not** `/bookings` (they own no trips to list) | `/bookings` only — **not** `/lookup` (no searching the whole table) |
+| **Ownership** | Any confirmation code | Only codes on their own account |
+| **Edit window** | Always | Only while `MODIFY_WINDOW_OPEN` is `true` (currently read-only) |
 
-Both roles share `/bookings/[code]` and its `seats` / `details` sub-routes: the
-role axis admits both, and ownership is what separates them there.
+Both roles may open `/bookings/[code]` and its `seats` / `details` pages. Role
+allows both; ownership is what separates Amara's booking from Daniel's.
 
-### Why the exemptions are shaped this way
+### When the user isn't allowed
 
-- **Agents own no bookings.** `ACCOUNTS["ops.kim@meridianair.com"].codes` is `[]`,
-  so an agent's access to a record comes entirely from the `role === "admin"`
-  branch in `ownsBooking()`, never from a list. That is why the agent's home is a
-  lookup screen rather than a trip list — there is nothing to list.
-- **Agents are exempt from ownership, not from the role axis.** Being staff does
-  not make `/bookings` reachable. A superset-of-passenger model would have handed
-  the agent a personal trip list they have no business having.
-- **The edit-window exemption is about the desk, not seniority.** Once
-  self-service closes a passenger drops to read-only, while an agent can still
-  make the change on their behalf.
+The first table is who may do what. This one is what the app does instead,
+depending on *why* they aren't allowed:
 
-### One user versus another
-
-Ownership is the only axis that asks *which* user rather than *what kind*, which
-is why `canAccess()` takes the whole `Session` rather than a `Role` — a caller
-cannot check the role axis and forget the other. So two passengers hitting the
-identical URL get opposite answers: `/bookings/R4J9PL` resolves for Daniel and is
-denied for Amara, though both are passengers and both cleared MFA. Codes are
-compared upper-cased on both sides, so `/bookings/r4j9pl` cannot slip past a
-check the canonical form just failed.
-
-The same asymmetry reaches the audit trail: `actorFor()` stamps an agent's change
-as *"Agent · SJC ticket counter"* and a passenger's as *"Passenger · self
-service"*, derived from the verified session rather than passed in by the caller
-— so the record shows which kind of actor made each change, and the party being
-recorded never names itself.
-
-### What denial looks like, per axis
-
-| Axis | On failure |
-| --- | --- |
-| Role | Redirect to that role's `ROLE_HOME` |
-| Ownership | Redirect exactly as for a booking that does not exist |
-| Edit window | No redirect — the screen renders read-only with a notice, and `mayWrite()` in `lib/api.ts` returns `null` (standing in for a 403) if a write is attempted anyway |
+| Why | What the app does | Example |
+| --- | --- | --- |
+| Wrong kind of user | Redirect to that role's home | A passenger who opens `/lookup` lands on `/bookings` |
+| Not their booking | Redirect as if the booking does not exist | Amara opening `/bookings/R4J9PL` (Daniel's trip) |
+| Self-service closed | Stay on the page, read-only; a write is refused | A passenger trying to change a seat while the window is closed |
